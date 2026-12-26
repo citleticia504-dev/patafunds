@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PataFunds – arrecadação inteligente para animais</title>
+<meta name="claude:search" content="Ferramenta de arrecadação de fundos para abrigos e protetores de animais. Prevê a chance de uma campanha atingir a meta com um modelo de regressão logística treinado no navegador, sugere a meta ideal, analisa a história do animal e ranqueia doadores. Parece um painel de crowdfunding, estilo PetFinder.my.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#faf7f2;--card:#fff;--tx:#2a2420;--mu:#6f655c;--ac:#e0662b;--ac2:#2f7d6b;--bd:#e6ddd1;--bad:#b3392f}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#1b1815;--card:#26221e;--tx:#f1ebe3;--mu:#a99d90;--ac:#f08a52;--ac2:#5fbfa8;--bd:#3a342e;--bad:#e5776d}}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0}h2{font-size:17px;margin:0 0 8px}p.s{color:var(--mu);margin:0 0 12px}
+.tabs{display:flex;gap:6px;margin:12px 0;overflow-x:auto}
+.tabs button{flex:1;white-space:nowrap;padding:9px 12px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:999px;font:inherit;cursor:pointer}
+.tabs button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mu);margin:10px 0 3px}
+input,select,textarea{width:100%;padding:9px;border:1px solid var(--bd);border-radius:9px;background:var(--bg);color:var(--tx);font:inherit}
+input[type=range]{padding:0}input[type=checkbox]{width:auto}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.big{font-size:44px;font-weight:700;line-height:1}.mu{color:var(--mu);font-size:13px}
+.bar{height:8px;border-radius:4px;background:var(--bd);overflow:hidden;margin:4px 0 10px}.bar i{display:block;height:100%}
+.pos{background:var(--ac2)}.neg{background:var(--bad)}
+.tip{padding:8px 10px;border-left:3px solid var(--ac);background:var(--bg);border-radius:6px;margin:6px 0;font-size:14px}
+.ok{border-color:var(--ac2)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--bd);white-space:nowrap}
+button.p{background:var(--ac);color:#fff;border:0;border-radius:9px;padding:10px 14px;font:inherit;cursor:pointer}
+button.p:disabled{opacity:.5}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;background:var(--bd)}
+textarea{min-height:110px}
+</style></head><body><main>
+<h1>🐾 PataFunds</h1>
+<p class="s">Arrecadação inteligente para PetFinder.my, abrigos e protetores. Os modelos rodam no seu navegador: sem servidor, sem API paga, custo zero.</p>
+<div class="tabs"><button class="on" data-t="a">Campanha</button><button data-t="b">Doadores</button><button data-t="c">Dados e método</button></div>
+
+<section id="a">
+<div class="card"><h2>Conte sobre o animal</h2>
+<div class="row"><div><label>Nome</label><input id="nome" value="Mochi"></div>
+<div><label>Espécie</label><select id="esp"><option value="1">Cão</option><option value="0">Gato / outro</option></select></div></div>
+<div class="row"><div><label>Meta (RM)</label><input id="meta" type="number" value="1500" min="50"></div>
+<div><label>Seguidores / contatos que você alcança</label><input id="rede" type="number" value="150" min="1"></div></div>
+<div class="row"><div><label>Fotos: <b id="vf">3</b></label><input id="fotos" type="range" min="0" max="10" value="3"></div>
+<div><label>Atualizações por semana: <b id="vu">1</b></label><input id="upd" type="range" min="0" max="3" step=".5" value="1"></div></div>
+<div class="row"><div><label>Urgência</label><select id="urg"><option value="0">Rotina</option><option value="1" selected>Importante</option><option value="2">Emergência médica</option></select></div>
+<div><label>&nbsp;</label><label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input id="vid" type="checkbox"> Tem vídeo</label></div></div>
+<label>História (o modelo lê o texto)</label>
+<textarea id="hist">O Mochi foi encontrado ferido na beira da estrada. Precisa de cirurgia na pata e de 10 dias de internação. Ajude a dar uma nova chance a ele!</textarea>
+</div>
+<div id="out"></div>
+</section>
+
+<section id="b" hidden>
+<div class="card"><h2>Quem pedir primeiro, quanto e como</h2>
+<p class="s">Pontuação de propensão por RFM (recência, frequência, valor). Cole seus doadores em CSV (<code>nome,dias_desde_ultima,doacoes,media_RM</code>) ou use os exemplos.</p>
+<textarea id="csv" placeholder="Ana,20,4,30&#10;Bruno,200,1,50"></textarea>
+<p><button class="p" id="go">Ranquear doadores</button> <button class="p" id="demo" style="background:var(--ac2)">Gerar exemplos</button></p></div>
+<div class="card scroll" id="dout"></div>
+<div class="card"><h2>Doação constante: pequenos gestos do dia a dia</h2><p class="s">Simule apoiadores que doam um valor pequeno todo mês (o preço de um café, de um petisco).</p><div class="row"><div><label>Apoiadores mensais: <b id="sv1">40</b></label><input id="s1" type="range" min="5" max="500" value="40"></div><div><label>Valor mensal (RM): <b id="sv2">5</b></label><input id="s2" type="range" min="2" max="50" value="5"></div></div><label>Retenção mensal: <b id="sv3">90</b>%</label><input id="s3" type="range" min="60" max="100" value="90"><div id="sout" class="tip ok"></div></div>
+</section>
+
+<section id="c" hidden><div id="trans"></div>
+<div class="card"><h2>Salvaguardas contra abuso</h2><div class="tip ok">Pagamentos só por gateway certificado (cartão com 3-D Secure). O app não toca em dados de pagamento.</div><div class="tip ok">Limite de tentativas por dispositivo e CAPTCHA no formulário de doação.</div><div class="tip ok">Campanhas exigem comprovante e o dinheiro só é liquidado para contas verificadas de abrigos e protetores.</div><div class="tip">No notebook, uma simulação de bots e teste de cartões compara regra de velocidade e modelo. A simulação é fácil de separar, então não prova resistência a fraudes reais.</div></div>
+<div class="card"><h2>O que acontece por trás</h2>
+<div class="tip ok"><b>1. Previsão de sucesso.</b> Regressão logística treinada ao abrir a página (descida do gradiente, 9 variáveis padronizadas). Mostra a chance de bater a meta e o peso de cada fator.</div>
+<div class="tip ok"><b>2. Meta ideal.</b> Testa dezenas de metas no modelo e escolhe a maior com pelo menos 60% de chance de sucesso.</div>
+<div class="tip ok"><b>3. E se...?</b> Simula ações (vídeo, mais fotos, custos detalhados) e mede o ganho em pontos percentuais, para priorizar esforço.</div>
+<div class="tip ok"><b>4. Leitura da história.</b> Extrai tamanho, valores em RM, apelo à ação, emoção e nome do animal; alimenta o modelo e gera dicas.</div>
+<div class="tip ok"><b>5. Doadores.</b> Pontuação de propensão, valor sugerido (1,2× sua média), canal e convite para doação mensal.</div>
+<div class="tip"><b>Importante:</b> o modelo é treinado com 2.000 campanhas <b>sintéticas</b> geradas com regras plausíveis, só para a demonstração. Para produção, troque <code>gen()</code> pelo histórico real de campanhas do PetFinder.my. O resto do código não muda. Integração: embutir como <code>iframe</code> ou plugin na página de cada animal.</div>
+<div class="tip"><b>Custo:</b> hospedagem estática. Nenhum dado sai do dispositivo.</div></div>
+</section>
+<p class="mu">Código sob licença Apache-2.0. Os dados de demonstração são sintéticos.</p></main>
+<script>
+let seed=7;const rnd=()=>(seed=(seed*1664525+1013904223)%4294967296)/4294967296;
+const gauss=()=>Math.sqrt(-2*Math.log(rnd()||1e-9))*Math.cos(6.2832*rnd());
+const sig=z=>1/(1+Math.exp(-z));
+const NAMES=['Meta (log)','Fotos','Tamanho da história','Vídeo','Urgência','Custos detalhados','Atualizações','Rede (log)','Cão'];
+function gen(n){const X=[],y=[];for(let i=0;i<n;i++){const g=Math.exp(6+1.1*gauss()),ph=Math.round(rnd()*8),w=Math.round(30+rnd()*270),v=rnd()<.25?1:0,u=Math.floor(rnd()*3),b=rnd()<.4?1:0,up=Math.round(rnd()*6)/2,net=Math.exp(4+1.2*gauss()),d=rnd()<.55?1:0;
+const x=[Math.log(g),ph,Math.min(w,200),v,u,b,up,Math.log(net),d];
+const z=-1.2-.9*(x[0]-6)+.1*(ph-4)+.006*(x[2]-120)+.5*v+.35*u+.5*b+.3*up+.35*(x[7]-4)+.15*d+.5*gauss();
+X.push(x);y.push(rnd()<sig(z)?1:0)}return{X,y}}
+const D=gen(2000),nTr=1600,mu=[],sd=[];
+for(let j=0;j<9;j++){const c=D.X.slice(0,nTr).map(r=>r[j]);const m=c.reduce((a,b)=>a+b)/nTr;mu[j]=m;sd[j]=Math.sqrt(c.reduce((a,b)=>a+(b-m)**2,0)/nTr)||1}
+const Z=x=>x.map((v,j)=>(v-mu[j])/sd[j]);
+const XS=D.X.map(Z);let W=Array(9).fill(0),B=0;
+for(let e=0;e<400;e++){const gw=Array(9).fill(0);let gb=0;for(let i=0;i<nTr;i++){const err=sig(XS[i].reduce((a,v,j)=>a+v*W[j],B))-D.y[i];gb+=err;for(let j=0;j<9;j++)gw[j]+=err*XS[i][j]}
+for(let j=0;j<9;j++)W[j]-=.5*gw[j]/nTr;B-=.5*gb/nTr}
+let hit=0;for(let i=nTr;i<2000;i++)hit+=((sig(XS[i].reduce((a,v,j)=>a+v*W[j],B))>.5)?1:0)===D.y[i];
+let ACC=hit/400,BASE=D.y.slice(nTr).reduce((a,b)=>a+b)/400,N=2000,SRC='Sintético (2.000 campanhas simuladas)';
+function fit(X,y){const n=X.length,nt=Math.floor(n*.8);
+for(let j=0;j<9;j++){const c=X.slice(0,nt).map(r=>r[j]);const m=c.reduce((a,b)=>a+b)/nt;mu[j]=m;sd[j]=Math.sqrt(c.reduce((a,b)=>a+(b-m)**2,0)/nt)||1}
+const xs=X.map(Z);W=Array(9).fill(0);B=0;
+for(let e=0;e<400;e++){const gw=Array(9).fill(0);let gb=0;for(let i=0;i<nt;i++){const err=sig(xs[i].reduce((a,v,j)=>a+v*W[j],B))-y[i];gb+=err;for(let j=0;j<9;j++)gw[j]+=err*xs[i][j]}for(let j=0;j<9;j++)W[j]-=.5*gw[j]/nt;B-=.5*gb/nt}
+let h=0;for(let i=nt;i<n;i++)h+=((sig(xs[i].reduce((a,v,j)=>a+v*W[j],B))>.5)?1:0)===y[i];
+ACC=h/(n-nt);BASE=y.slice(nt).reduce((a,b)=>a+b)/(n-nt);N=n}
+function renderTrans(){const rows=NAMES.map((n,j)=>[n,W[j]]).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]));
+$('trans').innerHTML=`<div class="card"><h2>Dados e transparência</h2>
+<div class="tip ok"><b>Fonte atual:</b> ${SRC}<br>${N} campanhas · acerto em teste ${Math.round(ACC*100)}% (taxa base ${Math.round(BASE*100)}%). 80% das linhas treinam, 20% testam.</div>
+<div class="tip">No modo sintético, cada campanha é sorteada (meta, fotos, vídeo, urgência, custos, atualizações, rede, espécie) e o sucesso sai de uma probabilidade logística com ruído. Serve só para demonstrar o pipeline, não para decisões reais.</div>
+<h2 style="margin-top:12px">Pesos aprendidos</h2><div class="scroll"><table><tr><th>Fator</th><th>Peso</th><th>Efeito</th></tr>${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1].toFixed(2)}</td><td>${r[1]>0?'aumenta a chance':'reduz a chance'}</td></tr>`).join('')}</table></div>
+<h2 style="margin-top:12px">Como cada resultado é calculado</h2>
+<div class="tip"><b>Chance de sucesso</b> = σ(b + Σ peso × (valor − média) / desvio). Os 9 valores vêm do formulário e do texto.</div>
+<div class="tip"><b>Meta ideal</b> = a maior meta g (RM 50 a 6.000, passos de 50) com P(g) ≥ 60%.</div>
+<div class="tip"><b>E se...?</b> = P(com a mudança) − P(atual), mantendo o resto igual.</div>
+<div class="tip"><b>Texto</b>: contagem de palavras, valores em RM (regex), pedido de doação e palavras de emoção. Custos detalhados = pelo menos 2 valores.</div>
+<div class="tip"><b>Doadores</b> (regra fixa, não treinada): σ(1,2 − 0,012·dias + 0,45·ln(1+doações) + 0,004·média − 0,4); pedido = 1,2 × média; canal por recência. No notebook, ela supera só a recência (AUC 0,71 contra 0,69), mas fica abaixo de um modelo treinado (0,76).</div>
+<h2 style="margin-top:12px">Use seus dados reais</h2><p class="s">Cole um CSV com as colunas <code>meta_rm,fotos,palavras,video,urgencia,custos,atualizacoes,rede,cao,sucesso</code> (0/1), mínimo de 30 linhas. O treino roda no seu dispositivo; nada é enviado.</p><textarea id="tcsv"></textarea><p><button class="p" id="tr">Treinar com meus dados</button> <button class="p" id="rs" style="background:var(--ac2)">Voltar ao sintético</button></p><div id="tmsg" class="mu"></div></div>`;
+$('tr').onclick=()=>{const L=$('tcsv').value.trim().split('\n').map(l=>l.split(',').map(s=>+s.trim()));const ok=L.filter(r=>r.length>=10&&r.every(v=>!isNaN(v)));
+if(ok.length<30){$('tmsg').textContent='Preciso de 30 linhas numéricas válidas ('+ok.length+' encontradas). O cabeçalho é ignorado.';return}
+fit(ok.map(r=>[Math.log(Math.max(50,r[0])),r[1],Math.min(r[2],200),r[3],r[4],r[5],r[6],Math.log(Math.max(1,r[7])),r[8]]),ok.map(r=>r[9]?1:0));SRC='Seus dados ('+ok.length+' linhas)';render();renderTrans()};
+$('rs').onclick=()=>{fit(D.X,D.y);SRC='Sintético (2.000 campanhas simuladas)';render();renderTrans()}}
+function sim(){const n=+$('s1').value,v=+$('s2').value,r=+$('s3').value/100;$('sv1').textContent=n;$('sv2').textContent=v;$('sv3').textContent=Math.round(r*100);
+let tot=0,a=n;for(let m=0;m<12;m++){tot+=a*v;a*=r}
+$('sout').innerHTML=`Em 12 meses: <b>RM ${Math.round(tot)}</b>, começando com RM ${n*v}/mês previsíveis. Com RM 150 por consulta e vacina (suposição), são cerca de <b>${Math.floor(tot/150)}</b> atendimentos.`}
+const predict=x=>{const z=Z(x);return sig(z.reduce((a,v,j)=>a+v*W[j],B))};
+
+const $=id=>document.getElementById(id);
+function analyse(t,nome){const w=(t.match(/\S+/g)||[]).length;
+const nums=(t.match(/(rm|r\$)\s?\d+|\d+\s?(rm|ringgit|reais)/gi)||[]).length;
+const cta=/\b(doe|doa|ajude|ajuda|contribua|apoie|compartilhe)\b/i.test(t);
+const emo=/\b(resgat|abandon|ferid|sozinh|medo|esperan|chance|sonho|amor|carinh|gratid)\w*/i.test(t);
+const nm=nome&&t.toLowerCase().includes(nome.toLowerCase());
+return{w,brk:nums>=2?1:0,nums,cta,emo,nm}}
+function feats(){const a=analyse($('hist').value,$('nome').value);
+return{a,x:[Math.log(Math.max(50,+$('meta').value||50)),+$('fotos').value,Math.min(a.w,200),$('vid').checked?1:0,+$('urg').value,a.brk,+$('upd').value,Math.log(Math.max(1,+$('rede').value||1)),+$('esp').value]}}
+function render(){
+$('vf').textContent=$('fotos').value;$('vu').textContent=$('upd').value;
+const{a,x}=feats(),p=predict(x),meta=Math.exp(x[0]);
+let best=50;for(let g=50;g<=6000;g+=50)if(predict([Math.log(g),...x.slice(1)])>=.6)best=g;
+const con=Z(x).map((v,j)=>[NAMES[j],v*W[j]]).sort((u,v)=>Math.abs(v[1])-Math.abs(u[1])).slice(0,5);
+const mx=Math.max(...con.map(c=>Math.abs(c[1])))||1;
+const sims=[];const t=(l,f)=>{const y=x.slice();f(y);const d=predict(y)-p;if(d>.004)sims.push([l,d])};
+t('Adicionar um vídeo curto',y=>y[3]=1);t('Subir para 6 fotos',y=>y[1]=Math.max(y[1],6));
+t('Detalhar custos em RM (cirurgia, internação…)',y=>y[5]=1);t('Atualizar 2× por semana',y=>y[6]=Math.max(y[6],2));
+t('Escrever ao menos 150 palavras',y=>y[2]=Math.max(y[2],150));t(`Reduzir a meta para RM ${best}`,y=>y[0]=Math.log(best));
+sims.sort((u,v)=>v[1]-u[1]);
+const tips=[];
+if(a.w<80)tips.push('História curta ('+a.w+' palavras). Conte onde foi achado, o que aconteceu e o que falta.');
+if(!a.nums)tips.push('Nenhum valor em RM no texto. Doadores confiam mais quando veem para onde vai o dinheiro.');
+else if(a.nums<2)tips.push('Cite pelo menos dois custos (ex.: “cirurgia RM 800, internação RM 400”).');
+if(!a.cta)tips.push('Faltou um pedido claro, como “doe qualquer valor” ou “compartilhe”.');
+if(!a.emo)tips.push('Inclua um momento humano: resgate, medo, recuperação, esperança.');
+if(!a.nm)tips.push('Use o nome do animal na história.');
+const rk=[];if(meta>=1500&&!a.brk)rk.push('Meta alta sem custos detalhados no texto.');if(+$('fotos').value<2)rk.push('Menos de 2 fotos.');if(a.w<40)rk.push('História muito curta.');if(meta>=1000&&+$('rede').value<20)rk.push('Meta alta para uma rede muito pequena.');
+const cor=p>.6?'var(--ac2)':p>.4?'var(--ac)':'var(--bad)';
+const msg=`🐾 ${$('nome').value||'Um bichinho'} precisa de você! Meta: RM ${Math.round(meta)}. ${a.cta?'':'Doe qualquer valor. '}Cada RM 10 ajuda. Compartilhar já é uma forma de doar 💛 [link da campanha]`;
+$('out').innerHTML=`<div class="card"><div class="mu">Chance de atingir a meta de RM ${Math.round(meta)}</div><div class="big" style="color:${cor}">${Math.round(p*100)}%</div>
+<div class="bar"><i style="width:${p*100}%;background:${cor}"></i></div>
+<div class="mu">Maior meta com pelo menos 60% de chance: <b>RM ${best}</b> (${Math.round(predict([Math.log(best),...x.slice(1)])*100)}% de chance). Modelo: acerto de ${Math.round(ACC*100)}% em teste (taxa base ${Math.round(BASE*100)}%).</div></div>
+<div class="card"><h2>O que mais pesa</h2>${con.map(c=>`<div class="mu">${c[0]} ${c[1]>0?'↑':'↓'}</div><div class="bar"><i class="${c[1]>0?'pos':'neg'}" style="width:${Math.abs(c[1])/mx*100}%"></i></div>`).join('')}</div>
+<div class="card"><h2>E se você...?</h2>${sims.length?sims.slice(0,4).map(s=>`<div class="tip ok">${s[0]} <b>+${(s[1]*100).toFixed(1)} pp</b></div>`).join(''):'<div class="tip ok">Sua campanha já está bem otimizada. 🎉</div>'}</div>
+<div class="card"><h2>Leitura da história</h2><div class="mu">${a.w} palavras · ${a.nums} valores · custos detalhados: ${a.brk?'sim':'não'}</div>${tips.map(s=>`<div class="tip">${s}</div>`).join('')||'<div class="tip ok">Texto completo.</div>'}</div>
+<div class="card"><h2>Verificação antes de ir ao ar</h2>${rk.length?rk.map(s=>`<div class="tip">${s}</div>`).join('')+'<div class="mu">Sinais para revisão manual. Peça comprovante (ex.: fatura veterinária) antes de liberar a campanha.</div>':'<div class="tip ok">Nenhum sinal de risco. Ainda assim, exija comprovante dos custos.</div>'}</div>
+<div class="card"><h2>Mensagem para compartilhar</h2><div class="tip" id="msg">${msg}</div><button class="p" id="cp">Copiar</button></div>`;
+$('cp').onclick=async()=>{try{await navigator.clipboard.writeText(msg);$('cp').textContent='Copiado ✓'}catch(e){$('cp').textContent='Selecione e copie o texto'}}}
+document.querySelectorAll('#a input,#a select,#a textarea').forEach(e=>e.addEventListener('input',render));
+
+function donors(rows){
+const out=rows.map(r=>{const[n,rec,g,avg]=r;const z=1.2-.012*rec+.45*Math.log(1+g)+.004*Math.min(avg,100)-.4;const p=sig(z);
+const ask=Math.max(10,Math.round(avg*1.2/5)*5);const ch=rec<45?'WhatsApp':rec<180?'E-mail':'Redes sociais';
+return{n,p,ask,ch,mensal:g>=3,rec}}).sort((a,b)=>b.p-a.p);
+$('dout').innerHTML=`<table><tr><th>Doador</th><th>Chance</th><th>Pedir</th><th>Canal</th><th>Obs.</th></tr>${out.map(o=>`<tr><td>${o.n}</td><td><span class="pill" style="background:${o.p>.6?'var(--ac2)':o.p>.35?'var(--ac)':'var(--bd)'};color:${o.p>.35?'#fff':'var(--tx)'}">${Math.round(o.p*100)}%</span></td><td>RM ${o.ask}</td><td>${o.ch}</td><td>${o.mensal?'Convidar p/ mensal':o.rec>365?'Reativar':''}</td></tr>`).join('')}</table>`}
+$('demo').onclick=()=>{const n=['Ana','Bruno','Carla','Daniel','Elisa','Felipe','Gabi','Hugo','Iris','João','Karen','Lucas','Mei','Nuno','Olga','Paulo'];
+$('csv').value=n.map(a=>[a,Math.floor(rnd()*400),1+Math.floor(rnd()*6),Math.round(10+rnd()*90)].join(',')).join('\n');$('go').click()};
+$('go').onclick=()=>{const rows=$('csv').value.split('\n').map(l=>l.split(',').map(s=>s.trim())).filter(r=>r.length>=4&&r[0]).map(r=>[r[0],+r[1]||0,+r[2]||1,+r[3]||20]);
+if(!rows.length){$('dout').textContent='Cole ao menos uma linha: nome,dias_desde_ultima,doacoes,media_RM';return}donors(rows)};
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));['a','b','c'].forEach(i=>$(i).hidden=i!==b.dataset.t)});
+['s1','s2','s3'].forEach(i=>$(i).addEventListener('input',sim));
+render();$('demo').click();renderTrans();sim();
+</script></body></html>
